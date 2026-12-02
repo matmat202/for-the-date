@@ -573,5 +573,18 @@ if (existsSync(FX + 'hold.json')) {
   eq('label spot: never past the left edge', L.labelSpot(100, [{ x: 30, y: 200 }, { x: 50, y: 200 }, { x: 60, y: 100 }, { x: 394, y: 100 }], 62, 34, 392, 10, 278), { x: 392, y: 95, crowded: true });
 }
 
+// The week tiles' rank: an ordinal, never a bare percentage (which reads as a chance of rain).
+{
+  const want = { 0: '0th', 1: '1st', 2: '2nd', 3: '3rd', 4: '4th', 10: '10th', 11: '11th', 12: '12th', 13: '13th', 14: '14th',
+    21: '21st', 22: '22nd', 23: '23rd', 50: '50th', 85: '85th', 91: '91st', 92: '92nd', 93: '93rd', 100: '100th', 101: '101st', 111: '111th', 112: '112th', 113: '113th' };
+  for (const [n, w] of Object.entries(want)) eq(`ordinal ${n}`, L.ordinal(Number(n)), w);
+  eq('week key: highs, today rounded', L.weekKey(84.6, 450, false), "Under each day, its rank among the 450 past highs around its date: today's 85th is warmer than 85 in 100.");
+  eq('week key: lows, its own count', L.weekKey(22.5, 435, true), "Under each day, its rank among the 435 past lows around its date: today's 23rd is warmer than 23 in 100.");
+  eq('week key: a 0th still has a key', L.weekKey(0, 450, false), "Under each day, its rank among the 450 past highs around its date: today's 0th is warmer than 0 in 100.");
+  eq('week key: nothing before the 30 years', L.weekKey(null, 450, false), '');
+  eq('week key: nothing with no record', L.weekKey(40, 0, false), '');
+  ok('week key never says %', !/%/.test(L.weekKey(85, 450, false)));
+}
+
 console.log(`${fail ? 'FAILED' : 'ok'}: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

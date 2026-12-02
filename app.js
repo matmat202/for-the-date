@@ -157,13 +157,15 @@ function drawWeek() {
     b.setAttribute('aria-pressed', String(L.iso(date) === sel));
     const day = document.createElement('small'); day.textContent = n === 0 ? 'Today' : `${L.weekday(date)} ${date[2]}`;
     const t = document.createElement('b'); t.textContent = f.x == null ? '—' : L.deg(f.x, state.unit);
-    const w = document.createElement('small'); w.textContent = f.pct == null ? '' : `${Math.round(f.pct)}%`;
+    const w = document.createElement('small'); w.textContent = f.pct == null ? '' : L.ordinal(Math.round(f.pct));
     b.setAttribute('aria-label', `${n === 0 ? 'Today' : L.weekday(date)} ${L.dateWords(date)}: ${t.textContent}, ${f.v.words}`);
     b.append(day, t, w);
     b.addEventListener('click', () => setDate(date));
     li.append(b); ul.append(li);
     if (had === b.dataset.d) b.focus();
   });
+  const t0 = dayFacts(d, weekOf(d.fc)[0]), k = L.weekKey(t0.pct, t0.sum && t0.sum.n, state.low);
+  $('weekKey').textContent = k; $('weekKey').hidden = !k;
 }
 
 function drawCard() {
@@ -459,7 +461,7 @@ async function choose(place) {
   state.climFailed = null;
   $('head').textContent = place.label;
   $('big').replaceChildren(Object.assign(document.createElement('span'), { className: 'msg', textContent: 'Fetching 30 years of weather…' }));
-  $('facts').hidden = true; $('rain').hidden = true; $('snow').hidden = true; $('wind').hidden = true; $('monthCard').hidden = true; $('more').textContent = ''; state.mDay = null; noShare();
+  $('facts').hidden = true; $('weekKey').hidden = true; $('rain').hidden = true; $('snow').hidden = true; $('wind').hidden = true; $('monthCard').hidden = true; $('more').textContent = ''; state.mDay = null; noShare();
   const show = (data) => {
     state.data = data;
     const week = weekOf(data.fc).map(L.iso);
@@ -484,7 +486,7 @@ async function choose(place) {
     // The week is drawn and only the 30 years failed: keep the week, say so, offer a retry
     // (load() has dropped the failed record, so a retry asks again).
     if (early && state.data === early) { state.climFailed = e.message; draw(); return; }
-    state.data = null; $('week').replaceChildren(); $('chartCard').hidden = true; $('rain').hidden = true; $('snow').hidden = true; $('wind').hidden = true; $('monthCard').hidden = true;
+    state.data = null; $('week').replaceChildren(); $('weekKey').hidden = true; $('chartCard').hidden = true; $('rain').hidden = true; $('snow').hidden = true; $('wind').hidden = true; $('monthCard').hidden = true;
     $('big').replaceChildren(Object.assign(document.createElement('span'), { className: 'msg', textContent: `Could not reach Open-Meteo (${e.message}). Try again in a moment.` }));
   }
 }

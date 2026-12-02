@@ -406,6 +406,19 @@ const WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export function dateWords([, m, d]) { return `${d} ${MONTHS[m - 1]}`; }
 export function weekday([y, m, d]) { return WEEK[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]; }
 
+// The week's tiles show each day's rank as "85th", not "85%": under a temperature on a
+// weather page a bare percentage reads as the chance of rain (Monterrey, 2026-12-01: tiles
+// of 85%, 94%, 23% on a week forecast 0% wet). weekKey() is the line that says what it is.
+export function ordinal(n) {
+  const t = n % 100, u = n % 10;
+  return `${n}${t >= 11 && t <= 13 ? 'th' : u === 1 ? 'st' : u === 2 ? 'nd' : u === 3 ? 'rd' : 'th'}`;
+}
+export function weekKey(pct, n, low) {
+  if (pct == null || !n) return '';
+  const r = Math.round(pct), what = low ? 'lows' : 'highs';
+  return `Under each day, its rank among the ${n} past ${what} around its date: today's ${ordinal(r)} is warmer than ${r} in 100.`;
+}
+
 // ---- the towns (the same list and rules as Daylight) ----------------------------------
 
 // `near` is there only when a bigger town already has this label (two Hayes in England):
