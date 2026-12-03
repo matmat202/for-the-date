@@ -25,6 +25,13 @@ const KEYS = { hi: 'temperature_2m_max', lo: 'temperature_2m_min' };
 const RAIN = 'precipitation_sum', CHANCE = 'precipitation_probability_max', SNOW = 'snowfall_sum';
 const WIND = 'wind_speed_10m_max'; // km/h, Open-Meteo's default
 let PLACES = [], ZONES = [], DEF_UNIT = 'C';
+// The town this browser last picked (from the box or 'Use my location'), so a visit
+// without a link opens on it rather than the biggest town in the time zone. A link's own
+// town is not kept: opening a friend's Reykjavík should not move your page there.
+const KEEP = 'ftd-town';
+const saved = () => { try { return localStorage.getItem(KEEP); } catch { return null; } };
+const keep = (label) => { try { localStorage.setItem(KEEP, label); } catch { /* not kept */ } };
+let FULL = null; // resolves to the full list of towns, which 'Use my location' searches
 let MORE = null; // while the page runs on seed.json: what a search with no match says
 const state = { at: null, date: null, low: false, unit: 'C', data: null, climFailed: null, shown: null, mDay: null };
 const cache = new Map();
@@ -530,7 +537,8 @@ function combo(boxId, listId, onPick) {
 }
 
 function wire() {
-  const a = combo('at', 'atList', (p) => { state.date = null; choose(p); });
+  const a = combo('at', 'atList', (p) => { state.date = null; $('nearNote').textContent = ''; keep(p.label); choose(p); });
+  $('nearMe').addEventListener('click', nearMe);
   a.box.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== a.box) { a.close(); a.box.value = state.at.label; } }, 150));
   const pickDay = (e) => {
     const c = (e.clientX != null && e.type !== 'click' ? document.elementFromPoint(e.clientX, e.clientY) : e.target)?.closest?.('#days button');
@@ -569,12 +577,34 @@ function swapIn(rest, redraw) {
     () => { MORE = 'Could not load the full list of towns, so only big cities can be found. Reload to try again.'; reopen(); });
 }
 
+// The browser's position never leaves the page: it only picks the nearest town in the list.
+const kmWords = (km) => (km < 10 ? `${km.toFixed(1)}\u00a0km` : `${Math.round(km).toLocaleString('en-US')}\u00a0km`);
+function nearMe() {
+  const note = $('nearNote');
+  if (!navigator.geolocation) { note.textContent = 'This browser cannot share its location. Type your town instead.'; return; }
+  note.textContent = 'Finding you…';
+  navigator.geolocation.getCurrentPosition(async (pos) => {
+    let d;
+    try { d = await FULL; } catch { note.textContent = 'Could not load the full list of towns. Reload to try again.'; return; }
+    const r = L.nearest(d.places, pos.coords.latitude, pos.coords.longitude);
+    if (!r) return;
+    const place = L.toPlace(r[0], d.zones);
+    keep(place.label); state.date = null;
+    note.textContent = `Nearest town of 15,000+ people: ${kmWords(r[1])} from you${r[1] > 30 ? ', so your own weather may differ from its forecast' : ''}.`;
+    choose(place);
+  }, (e) => {
+    note.textContent = e && e.code === 1 ? 'Location is turned off for this page. Type your town instead.'
+      : 'Could not find your location. Type your town instead.';
+  }, { timeout: 15000, maximumAge: 600000 });
+}
+
 async function main() {
   DEF_UNIT = L.unitFor(navigator.language);
   const want = L.decodeState(location.search);
   let doc, rest;
-  try { [doc, rest] = await loadPlaces([want.at]); } catch (e) { $('big').textContent = `Could not load the list of towns (${e.message}). Reload to try again.`; return; }
-  PLACES = doc.places; ZONES = doc.zones;
+  const kept = saved();
+  try { [doc, rest] = await loadPlaces([want.at, kept]); } catch (e) { $('big').textContent = `Could not load the list of towns (${e.message}). Reload to try again.`; return; }
+  PLACES = doc.places; ZONES = doc.zones; FULL = rest || Promise.resolve(doc); FULL.catch(() => {});
   const find = (label) => { const p = label && L.placeByLabel(PLACES, label); return p ? L.toPlace(p, ZONES) : null; };
   let mine = null;
   try { mine = L.biggestIn(PLACES, ZONES, Intl.DateTimeFormat().resolvedOptions().timeZone); } catch { /* no zone: London */ }
@@ -582,6 +612,6 @@ async function main() {
   wire();
   draw();
   swapIn(rest);
-  await choose(find(want.at) || (mine && L.toPlace(mine, ZONES)) || find('London, England, United Kingdom'));
+  await choose(find(L.startLabel(want.at, kept, mine && L.placeLabel(mine), (l) => !!find(l))));
 }
 main();

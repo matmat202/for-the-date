@@ -465,6 +465,27 @@ export function biggestIn(places, zones, tz) {
   return i < 0 ? null : places.find((p) => p[P.TZ] === i) || null;
 }
 
+// 'Use my location': the nearest town in the list (haversine), and how far it is in km.
+// The same as Daylight's sun-logic.js nearest().
+export function nearest(places, lat, lon) {
+  const RAD = Math.PI / 180;
+  let best = null, bestH = Infinity;
+  const c = Math.cos(lat * RAD);
+  for (const p of places) {
+    const dLat = (p[P.LAT] - lat) * RAD / 2, dLon = (p[P.LON] - lon) * RAD / 2;
+    const h = Math.sin(dLat) ** 2 + c * Math.cos(p[P.LAT] * RAD) * Math.sin(dLon) ** 2;
+    if (h < bestH) { bestH = h; best = p; }
+  }
+  return best && [best, 2 * 6371.0088 * Math.asin(Math.min(1, Math.sqrt(bestH)))];
+}
+
+// Which town the page opens on: the link's, else the one this browser last picked, else the
+// biggest in the browser's time zone, else London. A label no longer in the list is skipped.
+export function startLabel(want, saved, mine, has) {
+  for (const l of [want, saved, mine]) if (l && has(l)) return l;
+  return 'London, England, United Kingdom';
+}
+
 export const toPlace = (p, zones) => ({ label: placeLabel(p), lat: p[P.LAT], lon: p[P.LON], tz: zones[p[P.TZ]] });
 
 // ?at=Reykjavík, Capital Region, Iceland&d=2026-10-28&lo=1&u=F

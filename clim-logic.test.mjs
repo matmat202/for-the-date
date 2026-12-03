@@ -617,5 +617,32 @@ if (existsSync(FX + 'hold.json')) {
   ok('week key never says %', !/%/.test(L.weekKey(85, 450, false)));
 }
 
+// ---- opening on the reader's own town (ftd-here, 2026-12-02) ----
+{
+  const T = (name, lat, lon) => [name, '', 'X', lat, lon, 1, 0];
+  const row = [T('A', 0, 0), T('B', 0, 1), T('C', 0, 2)];
+  const r = L.nearest(row, 0, 1.4);
+  eq('nearest: the middle of three, not the first or last', r[0][0], 'B');
+  ok('nearest: 0.4 degrees on the equator is 44.5 km', Math.abs(r[1] - 44.48) < 0.05, r[1]);
+  eq('nearest: a point past the last town', L.nearest(row, 0, 5)[0][0], 'C');
+  eq('nearest: a point before the first', L.nearest(row.slice().reverse(), 0, -3)[0][0], 'A');
+  // At 60 N a degree east is half a degree north: 55.6 km east beats 66.7 km north.
+  eq('nearest: longitude shrinks with latitude', L.nearest([T('N', 60.6, 0), T('E', 60, 1)], 60, 0)[0][0], 'E');
+  ok('nearest: on the town is 0 km', L.nearest(row, 0, 2)[1] === 0);
+  eq('nearest: no towns', L.nearest([], 1, 1), null);
+  const PL = JSON.parse(readFileSync(here("data/places.json"), "utf8"));
+  const pa = PL.places.find((p) => p[0] === 'Palo Alto' && p[2] === 'United States');
+  const near = L.nearest(PL.places, pa[3] + 0.01, pa[4] - 0.01);
+  eq('nearest: beside Palo Alto is Palo Alto', L.placeLabel(near[0]), 'Palo Alto, California, United States');
+  ok('nearest: ~1.4 km from it', Math.abs(near[1] - 1.41) < 0.05, near[1]);
+  const has = (l) => l !== 'Gone';
+  eq('start: the link first', L.startLabel('W', 'S', 'M', has), 'W');
+  eq('start: then the town this browser last picked', L.startLabel(null, 'S', 'M', has), 'S');
+  eq('start: then the biggest in the zone', L.startLabel(null, null, 'M', has), 'M');
+  eq('start: a kept town no longer listed is skipped', L.startLabel(null, 'Gone', 'M', has), 'M');
+  eq('start: a link to a town not listed falls to the kept one', L.startLabel('Gone', 'S', 'M', has), 'S');
+  eq('start: nothing at all is London', L.startLabel(null, null, null, has), 'London, England, United Kingdom');
+}
+
 console.log(`${fail ? 'FAILED' : 'ok'}: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
