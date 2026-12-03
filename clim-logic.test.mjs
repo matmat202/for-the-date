@@ -571,6 +571,37 @@ if (existsSync(FX + 'hold.json')) {
   eq('label spot: nothing clear anywhere, the right end above', L.labelSpot(100, flat(100), 62, 34, 392, 10, 278), { x: 392, y: 95, crowded: true });
   // Clear only left of x 52, where a 62-wide label would run past the axis at 34.
   eq('label spot: never past the left edge', L.labelSpot(100, [{ x: 30, y: 200 }, { x: 50, y: 200 }, { x: 60, y: 100 }, { x: 394, y: 100 }], 62, 34, 392, 10, 278), { x: 392, y: 95, crowded: true });
+
+  // --- the boundaries themselves (bin/mutwatch, 2026-12-02) -------------------------------
+  // The cases above all sit clear of each bound, so six mutants lived: both comparisons in
+  // labelClear's plot test, its Math.max(0, ...) floor, labelSpot's slide bound and its
+  // >= LAB_GAP, and the span labelSpot hands labelY when nothing is clear. Each case below is
+  // EXACTLY on one bound, with the next value out as its control.
+  // The box is 9 above the baseline and 2 below, so it fits a 10..278 plot at base 19..276.
+  eq('label clear: the box touching the plot top still fits', L.labelClear(19, flat(200), 330, 392, 10, 278), 179);
+  eq('label clear: one px higher is outside', L.labelClear(18, flat(200), 330, 392, 10, 278), -Infinity);
+  eq('label clear: the box touching the plot bottom still fits', L.labelClear(276, flat(50), 330, 392, 10, 278), 217);
+  eq('label clear: one px lower is outside', L.labelClear(277, flat(50), 330, 392, 10, 278), -Infinity);
+  // Touching the average is 0 clear, not 1: the floor is what tells "touching" from "clear by 1".
+  eq('label clear: the average exactly on the box bottom is 0 clear', L.labelClear(100, flat(102), 330, 392, 10, 278), 0);
+  eq('label clear: the average exactly on the box top is 0 clear', L.labelClear(100, flat(91), 330, 392, 10, 278), 0);
+  eq('label clear: one px further off is 1 clear', L.labelClear(100, flat(103), 330, 392, 10, 278), 1);
+  // A span whose ends are the wrong way round holds no points and reports Infinity; it must not
+  // interpolate backwards across it. Vertices sit on BOTH ends here, which is the only case that
+  // tells the two halves of the crossing test apart (for x0 <= x1 they are equivalent: a vertex
+  // on an end is already counted by the inclusive p.x >= x0 && p.x <= x1 test above).
+  eq('label clear: a backwards span holds no points', L.labelClear(100, [{ x: 330, y: 95 }, { x: 392, y: 150 }], 392, 330, 10, 278), Infinity);
+  // The slide stops when the label's left end reaches xLeft, inclusive: 392 - 62 === 330 fits.
+  eq('label spot: a label that exactly fills the span fits', L.labelSpot(100, flat(200), 62, 330, 392, 10, 278), { x: 392, y: 95, crowded: false });
+  eq('label spot: one px wider than the span cannot', L.labelSpot(100, flat(200), 63, 330, 392, 10, 278), { x: 392, y: 95, crowded: true });
+  // Clear by exactly LAB_GAP is clear enough: the average at y 101 leaves the box above (86..97)
+  // exactly 4, and at y 82 leaves the box 4 the other way.
+  eq('label spot: clear by exactly LAB_GAP is accepted', L.labelSpot(100, flat(101), 62, 34, 392, 10, 278), { x: 392, y: 95, crowded: false });
+  eq('label spot: clear by exactly LAB_GAP above the line too', L.labelSpot(100, flat(82), 62, 34, 392, 10, 278), { x: 392, y: 95, crowded: false });
+  // Where nothing is clear, the fallback asks labelY about the label's OWN span (xRight - w to
+  // xRight). Widening past the plot makes that span backwards, which reports Infinity and would
+  // wrongly read as "above is clear": a 352-wide label over 0..200 must still choose below.
+  eq('label spot: the crowded fallback reads its own span, not a backwards one', L.labelSpot(100, flat(91), 352, 0, 200, 10, 278), { x: 200, y: 112, crowded: true });
 }
 
 // The week tiles' rank: an ordinal, never a bare percentage (which reads as a chance of rain).
