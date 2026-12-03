@@ -630,6 +630,29 @@ if (existsSync(FX + 'hold.json')) {
   eq('nearest: longitude shrinks with latitude', L.nearest([T('N', 60.6, 0), T('E', 60, 1)], 60, 0)[0][0], 'E');
   ok('nearest: on the town is 0 km', L.nearest(row, 0, 2)[1] === 0);
   eq('nearest: no towns', L.nearest([], 1, 1), null);
+  // Two towns exactly as far away: the FIRST listed wins. Added 2026-12-03 — `h < bestH`
+  // survived as `h <= bestH`, which silently hands a tie to the last town instead, and the
+  // page prints that town's name. Equidistant towns are not exotic: a point halfway between
+  // two is a tie to the last bit.
+  eq('nearest: a tie goes to the first town listed',
+     [L.nearest([T('First', 0, -1), T('Second', 0, 1)], 0, 0)[0][0],
+      L.nearest([T('Second', 0, 1), T('First', 0, -1)], 0, 0)[0][0]], ['First', 'Second']);
+  eq('nearest: two towns at the same spot pick the first', L.nearest([T('First', 10, 10), T('Second', 10, 10)], 10, 10)[0][0], 'First');
+  // The Math.min(1, ...) clamp before asin is load-bearing, and the coordinates below are
+  // not decorative — they are the ones that make it fire. Math.asin of anything over 1 is
+  // NaN, so without the clamp this returns [town, NaN] and the page shows "NaN km".
+  //
+  // Getting here took two measurements, because the first measured the wrong quantity.
+  // The haversine term h exceeds 1 often — 21,630 of 519,841 EXACT-antipode grid points —
+  // but the clamp guards Math.sqrt(h), and for every one of those sqrt rounds back to
+  // exactly 1.0, so asin is fine and the mutant survives. sqrt(h) > 1 needs
+  // h >= 1 + 2*2^-52, which exact antipodes never reach: 0 of 12,967,201 grid points.
+  // It takes a NEAR-antipodal pair, about 3 in 4,000,000 jittered ones. This is such a
+  // pair, found by that search; keep the digits.
+  ok('nearest: a town just off the antipodes is half the world away, not NaN',
+     Math.abs(L.nearest([T('Anti', 64.20786763911987, -130.6119150146863)], -64.2078675314369, 49.38808561027875)[1] - 20015.11) < 0.05,
+     L.nearest([T('Anti', 64.20786763911987, -130.6119150146863)], -64.2078675314369, 49.38808561027875)[1]);
+  eq('nearest: and an exactly antipodal town is too', Math.round(L.nearest([T('Anti', 82, 0)], -82, -180)[1] * 100) / 100, 20015.11);
   const PL = JSON.parse(readFileSync(here("data/places.json"), "utf8"));
   const pa = PL.places.find((p) => p[0] === 'Palo Alto' && p[2] === 'United States');
   const near = L.nearest(PL.places, pa[3] + 0.01, pa[4] - 0.01);
