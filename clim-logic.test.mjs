@@ -370,6 +370,19 @@ if (existsSync(FX + 'facts.json')) {
   eq('"calcutta, peru" finds nothing', L.matchPlaces(doc.places, 'calcutta, peru', 8, A.alt).length, 0);
   eq('"paris, tx" is Paris, Texas', first('paris, tx'), 'Paris, Texas, United States');
   eq('"portland, or" is Oregon\'s', first('portland, or'), 'Portland, Oregon, United States');
+  // The `exact.length >= limit` break, at a limit small enough for it to bite. With `>` the
+  // loop collects one exact match too many; that extra place is then in `own`, so the alt
+  // entry matching it is filtered out of `also` by `!own.includes(p)` and the answer changes.
+  // Only reachable below the limit the app actually uses: the break needs at least `limit`
+  // places whose folded name is exactly the head, and of the 57,667 alt heads exactly one
+  // ("victoria") has 8 or more, which does not separate at 8 — so nothing the page does can
+  // hit this, but matchPlaces takes `limit` as a parameter and its contract should hold.
+  // (Pinning current behaviour: at limit 1 `limit - ALT_SLOTS` is -1, so `own.slice(0, -1)`
+  // empties a one-element own and the alt entry takes the only slot. Odd, but it is shipped.)
+  eq('one slot: the other-name entry takes it, not a second town of the same name',
+     [L.placeLabel(L.matchPlaces(doc.places, 'victoria', 1, A.alt)[0]),
+      L.placeLabel(L.matchPlaces(doc.places, 'san pablo', 1, A.alt)[0])],
+     ['Hong Kong, Hong Kong', 'Saint Paul, Minnesota, United States']);
   eq('"london, uk" is London, England', first('london, uk'), 'London, England, United Kingdom');
   eq('"springfield, usa" stays in the US', L.matchPlaces(doc.places, 'springfield, usa').every((p) => p[2] === 'United States'), true);
   // Hand cases: the slots, the order, the guards.
