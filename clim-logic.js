@@ -438,20 +438,38 @@ export function placeLabel(p) {
   return parts.join(', ');
 }
 
+// A later part may also be what people write for a region or country instead of its name:
+// a US state's postal code ("paris, tx") or one of these. GeoNames' admin1 codes for the US
+// are the postal codes, so the table is US-only; elsewhere they are numbers nobody types.
+const US_STATES = { al: 'alabama', ak: 'alaska', az: 'arizona', ar: 'arkansas', ca: 'california', co: 'colorado', ct: 'connecticut', de: 'delaware', dc: 'district of columbia', fl: 'florida', ga: 'georgia', hi: 'hawaii', id: 'idaho', il: 'illinois', in: 'indiana', ia: 'iowa', ks: 'kansas', ky: 'kentucky', la: 'louisiana', me: 'maine', md: 'maryland', ma: 'massachusetts', mi: 'michigan', mn: 'minnesota', ms: 'mississippi', mo: 'missouri', mt: 'montana', ne: 'nebraska', nv: 'nevada', nh: 'new hampshire', nj: 'new jersey', nm: 'new mexico', ny: 'new york', nc: 'north carolina', nd: 'north dakota', oh: 'ohio', ok: 'oklahoma', or: 'oregon', pa: 'pennsylvania', ri: 'rhode island', sc: 'south carolina', sd: 'south dakota', tn: 'tennessee', tx: 'texas', ut: 'utah', vt: 'vermont', va: 'virginia', wa: 'washington', wv: 'west virginia', wi: 'wisconsin', wy: 'wyoming', pr: 'puerto rico' };
+const COUNTRIES = { us: 'united states', usa: 'united states', uk: 'united kingdom', uae: 'united arab emirates' };
+function inRegion(p, r) {
+  const a1 = fold(p[P.A1]), cc = fold(p[P.CC]);
+  return a1.startsWith(r) || cc.startsWith(r) || COUNTRIES[r] === cc || (cc === 'united states' && US_STATES[r] === a1);
+}
+
 // Same rules as Shaken's box: the part before the first comma starts the name; each later
 // part starts the region or the country. Whole-name matches first, then the list's order.
-export function matchPlaces(places, q, limit = 8) {
+// `alt` (data/alt.json's map, built for THIS list) adds towns whose other name is the whole
+// head ("bombay" is Mumbai): after the list's own matches, so typing "linc" still shows
+// Lincoln before Linz, but never crowded out: they take up to ALT_SLOTS of the places.
+export const ALT_SLOTS = 2;
+export function matchPlaces(places, q, limit = 8, alt = null) {
   const [head, ...rest] = String(q).split(',').map(fold);
   if (!head) return [];
+  const fits = (p) => !rest.some((r) => r && !inRegion(p, r));
   const exact = [], prefix = [];
   for (const p of places) {
     const n = fold(p[P.NAME]);
     if (!n.startsWith(head)) continue;
-    if (rest.some((r) => r && !(fold(p[P.A1]).startsWith(r) || fold(p[P.CC]).startsWith(r)))) continue;
+    if (!fits(p)) continue;
     (n === head ? exact : prefix).push(p);
     if (exact.length >= limit) break;
   }
-  return exact.concat(prefix).slice(0, limit);
+  const own = exact.concat(prefix);
+  const also = ((alt && Object.hasOwn(alt, head) && alt[head]) || []).map((i) => places[i]).filter((p) => p && fits(p) && !own.includes(p));
+  if (!also.length) return own.slice(0, limit);
+  return own.slice(0, limit - Math.min(also.length, ALT_SLOTS)).concat(also).slice(0, limit);
 }
 
 export function placeByLabel(places, label) {

@@ -33,6 +33,10 @@ const saved = () => { try { return localStorage.getItem(KEEP); } catch { return 
 const keep = (label) => { try { localStorage.setItem(KEEP, label); } catch { /* not kept */ } };
 let FULL = null; // resolves to the full list of towns, which 'Use my location' searches
 let MORE = null; // while the page runs on seed.json: what a search with no match says
+// Other names for the towns (data/alt.json, build_alt.py): asked for on the first keystroke,
+// not on load, and used only against the list it indexes, so never against seed.json.
+let ALT = null, altAsked = null;
+const altFor = (places) => (ALT && ALT.n === places.length ? ALT.alt : null);
 const state = { at: null, date: null, low: false, unit: 'C', data: null, climFailed: null, shown: null, mDay: null };
 const cache = new Map();
 
@@ -511,6 +515,8 @@ function combo(boxId, listId, onPick) {
       li.id = `${listId}${i}`; li.setAttribute('role', 'option'); li.dataset.i = i;
       li.setAttribute('aria-selected', String(i === active));
       li.textContent = L.placeLabel(p);
+      const typed = box.value.split(',')[0].trim();
+      if (!L.fold(p[L.P.NAME]).startsWith(L.fold(typed))) li.append(Object.assign(document.createElement('span'), { className: 'aka', textContent: ` \u00b7 also \u201c${typed}\u201d` }));
       ul.append(li);
     });
     if (!opts.length) { const li = document.createElement('li'); li.className = 'none'; li.textContent = MORE || 'No town by that name. Try a bigger place nearby.'; ul.append(li); }
@@ -521,7 +527,8 @@ function combo(boxId, listId, onPick) {
   const pick = (p) => { close(); onPick(L.toPlace(p, ZONES)); };
   box.addEventListener('input', () => {
     if (!box.value.trim()) { close(); return; }
-    opts = L.matchPlaces(PLACES, box.value); active = opts.length ? 0 : -1; drawOpts();
+    altAsked ||= getData('data/alt.json').then((d) => { ALT = d; if (document.activeElement === box && box.value.trim()) box.dispatchEvent(new Event('input')); }, () => {});
+    opts = L.matchPlaces(PLACES, box.value, 8, altFor(PLACES)); active = opts.length ? 0 : -1; drawOpts();
   });
   box.addEventListener('keydown', (e) => {
     if (ul.hidden) return;

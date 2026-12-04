@@ -344,6 +344,48 @@ if (existsSync(FX + 'facts.json')) {
   eq('an exact name comes first', L.matchPlaces([['Springfield Gardens', '', 'US', 0, 0, 9, 0], ['Springfield', '', 'US', 0, 0, 1, 0]], 'springfield').map((p) => p[0]), ['Springfield', 'Springfield Gardens']);
 }
 
+// --- other names (data/alt.json, build_alt.py) and region codes: what people type -----------
+{
+  const raw = readFileSync(here('data/places.json'));
+  const doc = JSON.parse(raw.toString('utf8'));
+  const A = JSON.parse(readFileSync(here('data/alt.json'), 'utf8'));
+  const { createHash } = await import('node:crypto');
+  eq('alt.json indexes this places.json', [A.places_sha256, A.n], [createHash('sha256').update(raw).digest('hex'), doc.places.length]);
+  const bad = Object.keys(A.alt).filter((k) => L.fold(k) !== k);
+  eq('alt.json keys are folded as the page folds a query', [bad.length, bad.slice(0, 3)], [0, []]);
+  const first = (q) => { const r = L.matchPlaces(doc.places, q, 8, A.alt); return r.length ? L.placeLabel(r[0]) : null; };
+  const all = (q) => L.matchPlaces(doc.places, q, 8, A.alt).map((p) => p[0]);
+  eq('"bombay" finds Mumbai', first('bombay'), 'Mumbai, Maharashtra, India');
+  eq('"peking" finds Beijing', first('peking'), 'Beijing, China');
+  eq('"nyc" finds New York City', first('nyc'), 'New York City, New York, United States');
+  eq('"kiev" finds Kyiv', first('kiev'), 'Kyiv, Kyiv City, Ukraine');
+  eq('"Saigon" finds Ho Chi Minh City', first('Saigon'), 'Ho Chi Minh City, Ho Chi Minh City (HCMC), Vietnam');
+  eq('"München" finds Munich', first('München'), 'Munich, Bavaria, Germany');
+  eq('"washington dc" finds Washington', first('washington dc'), 'Washington, District of Columbia, United States');
+  eq('without the other names, "bombay" finds nothing', L.matchPlaces(doc.places, 'bombay').length, 0);
+  // A smaller town owns the name: it stays first, and the big city still makes the list.
+  eq('"canton": the towns named Canton first, Guangzhou after them', [all('canton').indexOf('Guangzhou'), all('canton').length - 1, L.placeLabel(L.matchPlaces(doc.places, 'canton', 8, A.alt)[0])], [all('canton').length - 1, all('canton').length - 1, 'Canton, Michigan, United States']);
+  eq('"linc": the list\'s own matches first, Linz last', [all('linc').slice(0, 6), all('linc').at(-1)], [L.matchPlaces(doc.places, 'linc').slice(0, 6).map((p) => p[0]), 'Linz']);
+  eq('"calcutta, india" narrows the other names by country too', first('calcutta, india'), 'Kolkata, West Bengal, India');
+  eq('"calcutta, peru" finds nothing', L.matchPlaces(doc.places, 'calcutta, peru', 8, A.alt).length, 0);
+  eq('"paris, tx" is Paris, Texas', first('paris, tx'), 'Paris, Texas, United States');
+  eq('"portland, or" is Oregon\'s', first('portland, or'), 'Portland, Oregon, United States');
+  eq('"london, uk" is London, England', first('london, uk'), 'London, England, United Kingdom');
+  eq('"springfield, usa" stays in the US', L.matchPlaces(doc.places, 'springfield, usa').every((p) => p[2] === 'United States'), true);
+  // Hand cases: the slots, the order, the guards.
+  const T = [['Aa', 'R', 'X', 0, 0, 9, 0], ['Ab', 'R', 'X', 0, 0, 8, 0], ['Ac', 'R', 'X', 0, 0, 7, 0], ['Zed', 'Q', 'Y', 0, 0, 6, 0], ['Zoo', 'Q', 'Y', 0, 0, 5, 0], ['Zap', 'S', 'Y', 0, 0, 4, 0]];
+  const names = (q, alt, n = 8) => L.matchPlaces(T, q, n, alt).map((p) => p[0]);
+  eq('alt: a full list keeps ALT_SLOTS for the other names', names('a', { a: [3, 4, 5] }, 4), ['Aa', 'Ab', 'Zed', 'Zoo']);
+  eq('alt: one other name takes one slot', names('a', { a: [5] }, 3), ['Aa', 'Ab', 'Zap']);
+  eq('alt: room to spare keeps every own match', names('a', { a: [3] }), ['Aa', 'Ab', 'Ac', 'Zed']);
+  eq('alt: a town already listed is not listed twice', names('a', { a: [0, 3] }), ['Aa', 'Ab', 'Ac', 'Zed']);
+  eq('alt: only the whole head, not a prefix of it', names('ze', { zed: [0] }), ['Zed']);
+  eq('alt: an index past the list is skipped', names('q', { q: [99, 4] }), ['Zoo']);
+  eq('alt: inherited keys are not names', names('constructor', {}), []);
+  eq('alt: the region part applies', names('q, s', { q: [3, 5] }), ['Zap']);
+  eq('a state code is a US state only', L.matchPlaces([['Reyes', 'Texas', 'Mexico', 0, 0, 2, 0], ['Reyes', 'Texas', 'United States', 0, 0, 1, 0]], 'reyes, tx').map((p) => p[2]), ['United States']);
+}
+
 // --- the last 30 days, by hand ----------------------------------------------------------
 {
   // 30 years where every day is 10; the recent record ends in two nulls (the archive's lag)
