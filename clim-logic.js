@@ -95,18 +95,46 @@ export const MONTH = 30;
 export function monthDay(day, unit, what) {
   if (day.x == null) return `${dateWords(day.date)}: no ${what} on record for this day.`;
   const of = `${Math.round(day.pct)}% of the ${day.n} past ${what}s around the date`;
-  return `${dateWords(day.date)}: a ${what} of ${deg(day.x, unit)}, ${day.words}${/past days$/.test(day.words) ? '' : ` (warmer than ${of})`}.`;
+  const fc = day.fc ? ' From the forecast model, gap taken off: the record does not reach this day yet.' : '';
+  return `${dateWords(day.date)}: a ${what} of ${deg(day.x, unit)}, ${day.words}${/past days$/.test(day.words) ? '' : ` (warmer than ${of})`}.${fc}`;
 }
+// The one archive model (ftd-model) runs about 6 days behind, so the month strip ended a week
+// before yesterday. The forecast model's own record of those days is already on the page (its
+// past days, fetched for the gap), so the days after the archive's last reading are read from
+// it: temperatures with the measured gap taken off, as the week's are, rain as it stands, as the
+// week's is. Only the archive's trailing gap is filled, per key; an inner gap stays a gap, and a
+// key whose gap could not be measured (off.short) or with no archive reading is not filled. `fromFc[key][i]` marks
+// a filled day. The raw `recent` is untouched: the gap itself is measured on it.
+export function fillRecent(recent, fc, off, keys) {
+  const out = { ...recent, fromFc: {} };
+  const at = new Map(fc.time.map((t, i) => [t, i]));
+  for (const key of keys) {
+    const vals = recent[key].slice(), from = vals.map(() => false);
+    out[key] = vals; out.fromFc[key] = from;
+    const gap = off && off[key];
+    if (!fc[key] || (gap && gap.short)) continue;
+    let last = vals.length - 1;
+    while (last >= 0 && !Number.isFinite(vals[last])) last--;
+    if (last < 0) continue; // no archive reading at all: that is not a lag to bridge
+    for (let i = last + 1; i < vals.length; i++) {
+      const j = at.get(recent.time[i]), f = j == null ? null : fc[key][j];
+      if (!Number.isFinite(f)) continue;
+      vals[i] = gap ? f - gap.by : f; from[i] = true;
+    }
+  }
+  return out;
+}
+
 export function month(clim, recent, key, n = MONTH) {
   let end = recent.time.length - 1;
   while (end >= 0 && !Number.isFinite(recent[key][end])) end--;
-  const days = [];
+  const days = [], from = recent.fromFc && recent.fromFc[key];
   for (let i = Math.max(0, end - n + 1); i <= end; i++) {
-    const date = parseIso(recent.time[i]), x = recent[key][i];
-    if (!Number.isFinite(x)) { days.push({ date, x: null, pct: null, band: 'none' }); continue; }
+    const date = parseIso(recent.time[i]), x = recent[key][i], fc = !!(from && from[i]);
+    if (!Number.isFinite(x)) { days.push({ date, x: null, pct: null, band: 'none', fc }); continue; }
     const samples = sameDates(clim, key, [date[1], date[2]]);
     const pct = percentile(samples, x), v = verdict(pct, x, summary(samples));
-    days.push({ date, x, pct, n: samples.length, band: v.band, words: v.words });
+    days.push({ date, x, pct, n: samples.length, band: v.band, words: v.words, fc });
   }
   const had = days.filter((d) => d.pct != null);
   return {
@@ -204,7 +232,9 @@ export function monthRain(clim, recent, key, n = MONTH) {
     for (const k of offs) { const v = at.get(iso(addDays(start, k))); if (!Number.isFinite(v)) { s = null; break; } s += v; }
     if (s != null) past.push({ year: y, v: s });
   }
-  const out = { x, first, last: parseIso(recent.time[end]), days: end - lo + 1, had: offs.length, n: past.length };
+  const from = recent.fromFc && recent.fromFc[key];
+  const fc = from ? offs.filter((k) => from[lo + k]).length : 0; // days read from the forecast model
+  const out = { x, first, last: parseIso(recent.time[end]), days: end - lo + 1, had: offs.length, fc, n: past.length };
   if (!past.length) return { ...out, band: 'none' };
   const sum = summary(past);
   out.less = past.filter((p) => p.v < x).length; // years that brought less than this

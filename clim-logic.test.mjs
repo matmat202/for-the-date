@@ -418,6 +418,43 @@ if (existsSync(FX + 'facts.json')) {
   eq('month: an empty record', L.month(clim, { time: [], v: [] }, 'v').n, 0);
 }
 
+// --- the archive's lag bridged by the forecast model (fillRecent) --------------------------
+{
+  const days = (from, n) => { const t = []; for (let i = 0, k = from; i < n; i++, k = L.addDays(k, 1)) t.push(L.iso(k)); return t; };
+  // The archive: 8 days, an inner blank on day 3, its lag from day 6. The forecast starts a day
+  // EARLIER, so reading it by position instead of by date shows; its values are all distinct.
+  const recent = { time: days([2026, 11, 1], 8), h: [1, 2, null, 4, 5, null, null, null], l: [7, 7, 7, 7, 7, null, null, null], r: [0, 1, 2, 3, 4, 5, null, null], e: [null, null, null, null, null, null, null, null] };
+  const fc = { time: days([2026, 10, 31], 9), h: [100, 101, 102, 103, 104, 105, 106, 107, 108], l: [50, 51, 52, 53, 54, 55, 56, 57, 58], r: [20, 21, 22, 23, 24, 25, 26, 27, 28], e: [9, 9, 9, 9, 9, 9, 9, 9, 9] };
+  const f = L.fillRecent(recent, fc, { h: { by: 1.5, n: 20 }, l: { by: 0, n: 3, short: true } }, ['h', 'l', 'r', 'e']);
+  eq('fill: the trailing gap from the forecast by date, gap taken off; the inner blank kept', f.h, [1, 2, null, 4, 5, 104.5, 105.5, 106.5]);
+  eq('fill: the filled days are marked, and only they', f.fromFc.h, [false, false, false, false, false, true, true, true]);
+  eq('fill: rain as it stands, no gap', [f.r, f.fromFc.r], [[0, 1, 2, 3, 4, 5, 27, 28], [false, false, false, false, false, false, true, true]]);
+  eq('fill: a gap too short to measure fills nothing', [f.l, f.fromFc.l.includes(true)], [[7, 7, 7, 7, 7, null, null, null], false]);
+  eq('fill: no archive reading at all fills nothing', [f.e, f.fromFc.e.includes(true)], [recent.e, false]);
+  eq('fill: the raw record is untouched (the gap is measured on it)', recent.h, [1, 2, null, 4, 5, null, null, null]);
+  eq('fill: a negative gap is added back', L.fillRecent(recent, fc, { h: { by: -2, n: 20 } }, ['h']).h.slice(5), [108, 109, 110]);
+  const holes = { ...fc, time: fc.time.slice(0, 8), h: [100, 101, 102, 103, 104, 105, 106, null] }; // 7 Nov blank, 8 Nov absent
+  const fh = L.fillRecent(recent, holes, { h: { by: 0, n: 20 } }, ['h']);
+  eq('fill: a forecast blank or a missing date stays blank and unmarked', [fh.h.slice(5), fh.fromFc.h.slice(5)], [[106, null, null], [true, false, false]]);
+  eq('fill: a key the forecast lacks is left alone', L.fillRecent(recent, { time: fc.time }, {}, ['r']).r, recent.r);
+  // Through month() and monthRain(): every 10 over 30 years, so 104.5 is a record-warm day.
+  const ct = [], cv = [];
+  for (let k = [1990, 12, 20]; k[0] < 2021 || (k[0] === 2021 && k[1] === 1 && k[2] <= 10); k = L.addDays(k, 1)) { ct.push(L.iso(k)); cv.push(10); }
+  const clim = { time: ct, h: cv, r: cv };
+  const m = L.month(clim, f, 'h');
+  eq('fill: the strip runs to the last forecast day, its days flagged', [L.iso(m.days.at(-1).date), m.days.map((d) => d.fc)], ['2026-11-08', [false, false, false, false, false, true, true, true]]);
+  eq('fill: an unfilled record flags nothing', L.month(clim, recent, 'h').days.some((d) => d.fc), false);
+  eq('fill: a filled day says where it came from', L.monthDay(m.days[5], 'C', 'high'), '6 November: a high of 105°C, warmer than any of the 450 past days. From the forecast model, gap taken off: the record does not reach this day yet.');
+  eq('fill: an archive day says nothing of the forecast', /forecast/.test(L.monthDay(m.days[4], 'C', 'high')), false);
+  const mr = L.monthRain(clim, f, 'r');
+  eq('fill: month rain counts its forecast days and sums them', [mr.fc, mr.x, L.iso(mr.last)], [2, 0 + 1 + 2 + 3 + 4 + 5 + 27 + 28, '2026-11-08']);
+  eq('fill: unfilled month rain has no forecast days', L.monthRain(clim, recent, 'r').fc, 0);
+  // 40 days, so the 30-day window starts at index 10: the 3 forecast days are counted where they sit.
+  const lt = days([2026, 10, 1], 40), long = { time: lt, r: lt.map((t, i) => (i < 37 ? 1 : null)) };
+  const lf = L.fillRecent(long, { time: lt, r: lt.map(() => 2) }, {}, ['r']), lr = L.monthRain(clim, lf, 'r');
+  eq('fill: month rain over a longer record counts the forecast days in its window', [lr.fc, lr.x, lr.days], [3, 27 * 1 + 3 * 2, 30]);
+}
+
 // --- the last 30 days' rain, by hand -------------------------------------------------------
 {
   // Every past day brings 1 mm, except year Y's days, which bring Y - 1990 (so 1 to 30 mm a

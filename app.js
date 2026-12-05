@@ -384,10 +384,12 @@ function drawChart(f) {
 }
 
 // The last 30 days, each against its own date. Read from the archive (the same model as the
-// 30 years), so unlike the week there is no gap to take off.
+// 30 years), so unlike the week there is no gap to take off; the days the archive has not
+// reached yet come from the forecast model with its gap taken off (L.fillRecent).
+const monthRecord = (d) => L.fillRecent(d.recent, d.fc, { [KEYS.hi]: d.off.hi, [KEYS.lo]: d.off.lo }, [KEYS.hi, KEYS.lo, RAIN]);
 function drawMonth() {
   const d = state.data, u = state.unit, what = state.low ? 'low' : 'high';
-  const m = L.month(d.clim, d.recent, key());
+  const rec = monthRecord(d), m = L.month(d.clim, rec, key());
   if (!m.n) { $('monthCard').hidden = true; return; }
   $('monthCard').hidden = false;
   const first = m.days[0].date, last = m.days.at(-1).date;
@@ -398,7 +400,7 @@ function drawMonth() {
   for (const day of m.days) {
     const i = document.createElement('button'); i.type = 'button'; i.dataset.band = day.band;
     const k = L.iso(day.date), line = L.monthDay(day, u, what);
-    i.dataset.day = k; i.title = line; i.setAttribute('aria-label', line); i.setAttribute('aria-pressed', String(k === state.mDay));
+    i.dataset.day = k; if (day.fc) i.dataset.fc = '1'; i.title = line; i.setAttribute('aria-label', line); i.setAttribute('aria-pressed', String(k === state.mDay));
     strip.append(i);
   }
   const pick = m.days.find((day) => L.iso(day.date) === state.mDay);
@@ -409,22 +411,26 @@ function drawMonth() {
   $('mSum').replaceChildren(b, ` days from ${L.dateWords(first)} to ${L.dateWords(last)} had a ${what} above the typical one for their date: ${m.warm} warmer than usual and ${m.cool} cooler than usual.`);
   strip.setAttribute('aria-label', `${m.days.length} days of ${what}s in ${state.at.label}, ${L.dateWords(first)} to ${L.dateWords(last)}: ${m.warm} warmer than usual, ${m.cool} cooler, ${m.n - m.warm - m.cool} about usual`);
   $('mFrom').textContent = L.dateWords(first); $('mTo').textContent = L.dateWords(last);
-  drawMonthRain();
-  $('mMore').textContent = `Each day's ${what} from the historical record, ranked among the 450 ${what}s of its own fortnight in 1991–2020, coloured as the week above. "Usual" is the middle 40%.${L.iso(last) < L.iso(L.addDays(today(), -1)) ? ` The record runs a few days behind, so the strip ends on ${L.dateWords(last)}.` : ''}`;
+  drawMonthRain(rec);
+  const fc = m.days.filter((day) => day.fc), off = d.off[state.low ? 'lo' : 'hi'];
+  const filled = fc.length ? ` The record runs about a week behind, so the last ${fc.length === 1 ? 'day' : `${fc.length} days`} (striped, from ${L.dateWords(fc[0].date)}) ${fc.length === 1 ? 'is' : 'are'} the forecast model's own reading${fc.length === 1 ? '' : 's'}, with its gap of ${L.degDiff(off.by, u)} here taken off as for the week.` : '';
+  const behind = L.iso(last) < L.iso(L.addDays(today(), -1)) ? ` The record runs a few days behind, so the strip ends on ${L.dateWords(last)}.` : '';
+  $('mMore').textContent = `Each day's ${what} from the historical record, ranked among the 450 ${what}s of its own fortnight in 1991–2020, coloured as the week above. "Usual" is the middle 40%.${filled}${behind}`;
 }
 
 // The same card's rain: the total over the last 30 days on record, against the same days of
 // each year 1991-2020. The archive's own model on both sides, so no gap to take off.
-function drawMonthRain() {
+function drawMonthRain(rec) {
   const d = state.data, u = state.unit, p = $('mRain');
-  const r = L.monthRain(d.clim, d.recent, RAIN);
+  const r = L.monthRain(d.clim, rec, RAIN);
   p.dataset.band = r.band;
   if (r.band === 'none') { p.hidden = true; return; }
   p.hidden = false;
   const b = document.createElement('b'); b.textContent = L.amount(r.x, u);
   const gap = r.had < r.days ? ` (${r.days - r.had} of the ${r.days} days have no record and are left out of every year)` : '';
   const same = r.n - r.less - r.more;
-  p.replaceChildren('Rain: ', b, ` from ${L.dateWords(r.first)} to ${L.dateWords(r.last)}${gap}, ${r.words}. The same days brought less in ${r.less} of the ${r.n} years 1991–2020${same ? `, as much in ${same}` : ''} and more in ${r.more}; the median was ${L.amount(r.median, u)}.`);
+  const fc = r.fc ? ` The last ${r.fc === 1 ? 'day is' : `${r.fc} days are`} the forecast model's, as it stands.` : '';
+  p.replaceChildren('Rain: ', b, ` from ${L.dateWords(r.first)} to ${L.dateWords(r.last)}${gap}, ${r.words}. The same days brought less in ${r.less} of the ${r.n} years 1991–2020${same ? `, as much in ${same}` : ''} and more in ${r.more}; the median was ${L.amount(r.median, u)}.${fc}`);
 }
 
 function draw() {
