@@ -87,7 +87,8 @@ button{cursor:pointer}
 .days [data-band=cooler]{background:var(--b-c)}.days [data-band=much-cooler]{background:var(--b-mc)}
 .days [data-band=record-cold]{background:var(--b-rc)}
 .days [data-fc]{background-image:repeating-linear-gradient(135deg,transparent 0 3px,rgba(255,255,255,.5) 3px 5px)}
-.ends{display:flex;justify-content:space-between;font-size:12px;color:var(--ink-2);margin:4px 1px 0}
+.strip{display:grid;grid-template-areas:"days days" "from to";font-size:12px;color:var(--ink-2)}
+.strip .days{grid-area:days}#mFrom{grid-area:from;margin:4px 1px 0}#mTo{grid-area:to;justify-self:end;margin:4px 1px 0}
 #chart svg{display:block;width:100%;height:auto}
 #chart .d{fill:var(--dot);opacity:.45}
 #chart .mean{fill:none;stroke:var(--mean);stroke-width:2;vector-effect:non-scaling-stroke}
@@ -102,7 +103,10 @@ button{cursor:pointer}
 footer{font-size:12px;color:var(--ink-2);line-height:1.5;margin:18px 2px 8px}
 [hidden]{display:none!important}
 @media (max-width:560px){.facts{grid-template-columns:repeat(2,1fr)}.week{grid-template-columns:repeat(4,1fr)}
-  .row{grid-template-columns:1fr auto}.row .seg{grid-column:1}}
+  .row{grid-template-columns:1fr auto}.row .seg{grid-column:1}
+  /* 30 cells in one row are 8 px wide on a phone, too small to tap: ten to a row instead */
+  .days{grid-template-columns:repeat(10,1fr);gap:3px;margin:4px 0 0}
+  .strip{grid-template-areas:"from ." "days days" ". to"}#mFrom{margin:8px 1px 0}}
 /* iOS Safari zooms the page into any field under 16px when it is tapped (input-zoom) */
 input,select,textarea{font-size:16px!important}
 </style>
@@ -154,8 +158,7 @@ fortnight of the calendar in each of the 30 years from 1991 to 2020.</p>
 <section class="card" id="monthCard" hidden>
   <h2 id="mTitle">The last 30 days</h2>
   <p class="rain" id="mSum"></p>
-  <div class="days" id="days" role="group"></div>
-  <div class="ends"><span id="mFrom"></span><span id="mTo"></span></div>
+  <div class="strip"><span id="mFrom"></span><div class="days" id="days" role="group"></div><span id="mTo"></span></div>
   <p class="rain" id="mDay" aria-live="polite"></p>
   <p class="rain" id="mRain" hidden></p>
   <p class="more" id="mMore"></p>
