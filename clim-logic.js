@@ -527,6 +527,24 @@ export function nearest(places, lat, lon) {
   return best && [best, 2 * 6371.0088 * Math.asin(Math.min(1, Math.sqrt(bestH)))];
 }
 
+// ---- Open-Meteo's rate limit (ftd-limit, 2026-12-08) -------------------------------------
+// One address gets 600 calls a minute and a town's 30 years cost 235 of them, so the third
+// new town inside a minute is refused with a 429 (measured: 3 in a row answered, the 4th was
+// refused, and that cleared 28 s later). Its reason names the window; a 429 that names none
+// is taken as the minute's, the one a person picking towns runs into.
+export const LIMIT_WAIT = 30, LIMIT_TRIES = 3;
+export function limitOf(status, reason) {
+  if (status !== 429) return null;
+  const r = String(reason || '');
+  return /\bhour/i.test(r) ? 'hour' : /\b(daily|day)\b/i.test(r) ? 'day' : /\bmonth/i.test(r) ? 'month' : 'minute';
+}
+export function limitWords(limit, left) {
+  const who = 'Open-Meteo, which serves the weather,';
+  if (limit === 'minute') return `${who} takes only a few new towns a minute from one connection, and this one has had them. Trying again in ${left} s…`;
+  const when = { hour: ['hour', 'within the hour'], day: ['day', 'tomorrow'], month: ['month', 'next month'] }[limit] || ['moment', 'in a moment'];
+  return `${who} has taken all it takes from this connection for the ${when[0]}. Try again ${when[1]}.`;
+}
+
 // Which town the page opens on: the link's, else the one this browser last picked, else the
 // biggest in the browser's time zone, else London. A label no longer in the list is skipped.
 export function startLabel(want, saved, mine, has) {

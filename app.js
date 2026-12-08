@@ -37,7 +37,7 @@ let MORE = null; // while the page runs on seed.json: what a search with no matc
 // not on load, and used only against the list it indexes, so never against seed.json.
 let ALT = null, altAsked = null;
 const altFor = (places) => (ALT && ALT.n === places.length ? ALT.alt : null);
-const state = { at: null, date: null, low: false, unit: 'C', data: null, climFailed: null, shown: null, mDay: null };
+const state = { at: null, date: null, low: false, unit: 'C', data: null, climFailed: null, climWait: null, shown: null, mDay: null };
 const cache = new Map();
 
 const key = () => KEYS[state.low ? 'lo' : 'hi'];
@@ -48,7 +48,11 @@ async function getJSON(base, params, alt) {
   const keep = [L.climRange().end, L.recentRange().end].includes(params.end_date);
   if (keep) { const hit = await kept(url); if (hit) return hit; }
   const r = keep ? await once(url) : await patient(url, alt && `${alt.base}?${new URLSearchParams(alt.params)}`);
-  if (!r.ok) throw new Error(`${r.status} from ${new URL(r.url || base).host}`);
+  if (!r.ok) {
+    const e = new Error(`${r.status} from ${new URL(r.url || base).host}`);
+    e.limit = L.limitOf(r.status, r.status === 429 ? await r.text().catch(() => '') : '');
+    throw e;
+  }
   const j = await r.json();
   if (j.error || !j.daily) throw new Error(j.reason || 'no daily data');
   if (keep) keepIt(url, j.daily);
@@ -188,12 +192,10 @@ function drawCard() {
   if (f.v.band === 'pending') {
     const b = document.createElement('b'); b.textContent = L.deg(f.x, u);
     const w = document.createElement('span'); w.className = 'msg';
-    w.textContent = state.climFailed ? `Could not fetch the 30 years to compare it with (${state.climFailed}). ` : 'Fetching 30 years of the same days to compare…';
+    w.textContent = state.climWait != null ? L.limitWords('minute', state.climWait) : state.climFailed || 'Fetching 30 years of the same days to compare…';
     big.append(`${isToday ? 'Today' : `${L.weekday(date)}`}'s ${what}: `, b, '. ', w);
     if (state.climFailed) {
-      const again = document.createElement('button'); again.type = 'button'; again.id = 'climAgain'; again.textContent = 'Try again';
-      again.addEventListener('click', () => choose(state.at));
-      big.append(again);
+      big.append(tryAgain('climAgain'));
     }
     $('facts').hidden = true; $('more').textContent = ''; noShare(); return f;
   }
@@ -472,7 +474,34 @@ function setDate(k) {
   draw();
 }
 
-async function choose(place) {
+// Open-Meteo's limit for the minute (clim-logic.js limitOf): wait it out where the reader can
+// see it, keeping whatever is drawn, then ask again on its own, LIMIT_TRIES times at most.
+let limitTimer = null;
+function waitOut(place, tries, kept) {
+  if (!kept) {
+    state.data = null; $('week').replaceChildren(); $('chartCard').hidden = true;
+    $('big').replaceChildren(Object.assign(document.createElement('span'), { className: 'msg' }));
+  }
+  let left = L.LIMIT_WAIT;
+  const tick = () => {
+    if (state.at !== place) return; // a later pick won
+    if (left <= 0) { state.climWait = null; choose(place, tries + 1); return; }
+    state.climWait = left;
+    const m = $('big').querySelector('.msg');
+    if (m) m.textContent = L.limitWords('minute', left);
+    left -= 1; limitTimer = setTimeout(tick, 1000);
+  };
+  tick();
+}
+const tryAgain = (id) => {
+  const b = document.createElement('button'); b.type = 'button'; b.id = id; b.textContent = 'Try again';
+  b.addEventListener('click', () => choose(state.at));
+  return b;
+};
+const failWords = (e, what) => (e.limit ? L.limitWords(e.limit) : `Could not ${what} (${e.message}). `);
+
+async function choose(place, tries = 0) {
+  clearTimeout(limitTimer); state.climWait = null;
   state.at = place; $('at').value = place.label;
   const asked = place.label;
   state.climFailed = null;
@@ -502,9 +531,11 @@ async function choose(place) {
     if (state.at.label !== asked) return;
     // The week is drawn and only the 30 years failed: keep the week, say so, offer a retry
     // (load() has dropped the failed record, so a retry asks again).
-    if (early && state.data === early) { state.climFailed = e.message; draw(); return; }
+    const kept = !!early && state.data === early;
+    if (e.limit === 'minute' && tries < L.LIMIT_TRIES) { waitOut(place, tries, kept); return; }
+    if (kept) { state.climFailed = failWords(e, 'fetch the 30 years to compare it with'); draw(); return; }
     state.data = null; $('week').replaceChildren(); $('weekKey').hidden = true; $('chartCard').hidden = true; $('rain').hidden = true; $('snow').hidden = true; $('wind').hidden = true; $('monthCard').hidden = true;
-    $('big').replaceChildren(Object.assign(document.createElement('span'), { className: 'msg', textContent: `Could not reach Open-Meteo (${e.message}). Try again in a moment.` }));
+    $('big').replaceChildren(Object.assign(document.createElement('span'), { className: 'msg', textContent: failWords(e, 'reach Open-Meteo') }), tryAgain('again'));
   }
 }
 

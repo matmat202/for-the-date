@@ -759,5 +759,22 @@ if (existsSync(FX + 'hold.json')) {
   eq('start: nothing at all is London', L.startLabel(null, null, null, has), 'London, England, United Kingdom');
 }
 
+// --- the rate limit (ftd-limit) -------------------------------------------------------------
+eq('limit: not a 429 is no limit', L.limitOf(500, 'Minutely API request limit exceeded.'), null);
+eq('limit: 200 is no limit', L.limitOf(200, ''), null);
+eq('limit: the minute, as Open-Meteo words it (live 2026-12-08)', L.limitOf(429, '{"error":true,"reason":"Minutely API request limit exceeded. Please try again in one minute."}'), 'minute');
+eq('limit: the hour', L.limitOf(429, '{"reason":"Hourly API request limit exceeded. Please try again in the next hour."}'), 'hour');
+eq('limit: the day', L.limitOf(429, '{"reason":"Daily API request limit exceeded. Please try again tomorrow."}'), 'day');
+eq('limit: the month', L.limitOf(429, '{"reason":"Monthly API request limit exceeded."}'), 'month');
+eq('limit: a 429 naming no window is the minute', L.limitOf(429, ''), 'minute');
+eq('limit: a 429 with no body is the minute', L.limitOf(429, undefined), 'minute');
+eq('limit: "one minute" in an hourly reason is still the hour', L.limitOf(429, 'Hourly limit; not one minute'), 'hour');
+ok('limit: the wait covers the 28 s the refusal was measured to last', L.LIMIT_WAIT >= 28 && L.LIMIT_WAIT <= 60, L.LIMIT_WAIT);
+ok('limit: the tries together reach past one minute', L.LIMIT_WAIT * L.LIMIT_TRIES > 60 && L.LIMIT_TRIES <= 4, L.LIMIT_TRIES);
+eq('limit words: the minute counts down', L.limitWords('minute', 27), 'Open-Meteo, which serves the weather, takes only a few new towns a minute from one connection, and this one has had them. Trying again in 27 s…');
+eq('limit words: the hour', L.limitWords('hour', 5), 'Open-Meteo, which serves the weather, has taken all it takes from this connection for the hour. Try again within the hour.');
+eq('limit words: the day', L.limitWords('day'), 'Open-Meteo, which serves the weather, has taken all it takes from this connection for the day. Try again tomorrow.');
+eq('limit words: the month', L.limitWords('month'), 'Open-Meteo, which serves the weather, has taken all it takes from this connection for the month. Try again next month.');
+
 console.log(`${fail ? 'FAILED' : 'ok'}: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
