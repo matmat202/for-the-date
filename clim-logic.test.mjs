@@ -437,6 +437,18 @@ if (existsSync(FX + 'facts.json')) {
   const fh = L.fillRecent(recent, holes, { h: { by: 0, n: 20 } }, ['h']);
   eq('fill: a forecast blank or a missing date stays blank and unmarked', [fh.h.slice(5), fh.fromFc.h.slice(5)], [[106, null, null], [true, false, false]]);
   eq('fill: a key the forecast lacks is left alone', L.fillRecent(recent, { time: fc.time }, {}, ['r']).r, recent.r);
+  // Every key above either ends in blanks or is blank throughout, so `last` lands in the same
+  // place whether it starts at the end of the array or one short of it, and the walk-back
+  // hides the difference. Two shapes it cannot hide: an archive that has CAUGHT UP (it does,
+  // between runs -- nothing to bridge, and getting it wrong relabels the last measured day as
+  // the forecast's), and one reading followed by nothing, the only shape that tells `last < 0`
+  // (no reading at all) from `last <= 0` (one).
+  const edge = { time: recent.time, c: [1, 2, 3, 4, 5, 6, 7, 8], o: [7, null, null, null, null, null, null, null] };
+  const fe = L.fillRecent(edge, { time: fc.time, c: fc.h, o: fc.h }, { c: { by: 0, n: 20 }, o: { by: 0, n: 20 } }, ['c', 'o']);
+  eq('fill: an archive that has caught up keeps its last reading, marked as its own',
+    [fe.c, fe.fromFc.c.includes(true)], [[1, 2, 3, 4, 5, 6, 7, 8], false]);
+  eq('fill: one reading and then nothing is still a lag to bridge',
+    [fe.o, fe.fromFc.o], [[7, 102, 103, 104, 105, 106, 107, 108], [false, true, true, true, true, true, true, true]]);
   // Through month() and monthRain(): every 10 over 30 years, so 104.5 is a record-warm day.
   const ct = [], cv = [];
   for (let k = [1990, 12, 20]; k[0] < 2021 || (k[0] === 2021 && k[1] === 1 && k[2] <= 10); k = L.addDays(k, 1)) { ct.push(L.iso(k)); cv.push(10); }
@@ -771,6 +783,11 @@ eq('limit: a 429 with no body is the minute', L.limitOf(429, undefined), 'minute
 eq('limit: "one minute" in an hourly reason is still the hour', L.limitOf(429, 'Hourly limit; not one minute'), 'hour');
 ok('limit: the wait covers the 28 s the refusal was measured to last', L.LIMIT_WAIT >= 28 && L.LIMIT_WAIT <= 60, L.LIMIT_WAIT);
 ok('limit: the tries together reach past one minute', L.LIMIT_WAIT * L.LIMIT_TRIES > 60 && L.LIMIT_TRIES <= 4, L.LIMIT_TRIES);
+// Both ranges above hold at 31 s and 4 tries as well as at 30 and 3, so they say why these
+// numbers are allowed without saying which were chosen -- and the countdown Open-Meteo's
+// refusal shows ("Trying again in 30 s") is the first one. Pinned beside the reasons, so a
+// retune is a line someone changed on purpose rather than a drift nothing reported.
+eq('limit: the wait and the tries are the measured ones', [L.LIMIT_WAIT, L.LIMIT_TRIES], [30, 3]);
 eq('limit words: the minute counts down', L.limitWords('minute', 27), 'Open-Meteo, which serves the weather, takes only a few new towns a minute from one connection, and this one has had them. Trying again in 27 s…');
 eq('limit words: the hour', L.limitWords('hour', 5), 'Open-Meteo, which serves the weather, has taken all it takes from this connection for the hour. Try again within the hour.');
 eq('limit words: the day', L.limitWords('day'), 'Open-Meteo, which serves the weather, has taken all it takes from this connection for the day. Try again tomorrow.');
