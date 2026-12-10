@@ -793,5 +793,41 @@ eq('limit words: the hour', L.limitWords('hour', 5), 'Open-Meteo, which serves t
 eq('limit words: the day', L.limitWords('day'), 'Open-Meteo, which serves the weather, has taken all it takes from this connection for the day. Try again tomorrow.');
 eq('limit words: the month', L.limitWords('month'), 'Open-Meteo, which serves the weather, has taken all it takes from this connection for the month. Try again next month.');
 
+// --- the rain line's words (ftd-odds, 2026-12-09) ---------------------------------------
+// "1.1 mm (92% chance of rain), a dry day" read as a contradiction on 1 town-day in 12; the
+// line now calls printed rain under 2.5 mm light, and says so when the chance and amount part.
+{
+  const S = (vs) => vs.map((v, i) => ({ year: 2000 + i, off: 0, v }));
+  const of = (n, k, v) => [...Array(k).fill(v), ...Array(n - k).fill(0)];
+  const D = [2026, 12, 9], dry = S(of(100, 10, 5)), wetland = S(of(100, 85, 5));
+  const line = (pool, x, c, u = 'C') => L.rainRest(L.rain(pool, x), x, c, u, D);
+  const tail = ' Around 9 December, 10 of the 100 past days (10%) were wet, meaning 2.5 mm or more.';
+  eq('rain line: 0 mm at a low chance is a plain dry day', line(dry, 0, 5), ' (5% chance of rain), a dry day, as is usual for the date.' + tail);
+  eq('rain line: 1.1 mm at 92% is light rain, not "a dry day"', line(dry, 1.1, 92),
+    ' (92% chance of rain), only light rain, under the 2.5 mm that makes a wet day, so a dry day, as is usual for the date.' + tail);
+  eq('rain line: light rain where wet days are the rule says unusual', line(wetland, 1.1, 92),
+    ' (92% chance of rain), only light rain, under the 2.5 mm that makes a wet day, so a dry day, which is unusual for the date. Around 9 December, 85 of the 100 past days (85%) were wet, meaning 2.5 mm or more.');
+  eq('rain line: 0 mm at 80% says the two disagree, and the chance is not repeated', line(dry, 0, 80),
+    ', a dry day, as is usual for the date. But the forecast also gives an 80% chance of rain: the chance comes from about 30 runs of a coarser model and the amount from the main one, and here they disagree, so do not count on the dry day.' + tail);
+  ok('rain line: exactly 50% is a clash', line(dry, 0, 50).includes(' But the forecast also gives a 50% chance'));
+  eq('rain line: 49% is not', line(dry, 0, 49), ' (49% chance of rain), a dry day, as is usual for the date.' + tail);
+  ok('rain line: 49.6% rounds to 50 and clashes, as printed', line(dry, 0, 49.6).includes('a 50% chance'));
+  const wetTail = ' Around 9 December, 10 of the 100 past days (10%) were wet, meaning 2.5 mm or more; 12 mm is more than 100% of those wet days.';
+  eq('rain line: 12 mm at 10% says not to count on the rain', line(dry, 12, 10),
+    ', a wet day, which is unusual for the date. But the forecast gives only a 10% chance of rain: the chance comes from about 30 runs of a coarser model and the amount from the main one, and here they disagree, so do not count on the rain.' + wetTail);
+  eq('rain line: 12 mm at exactly 20% does not clash', line(dry, 12, 20), ' (20% chance of rain), a wet day, which is unusual for the date.' + wetTail);
+  ok('rain line: 12 mm at 19% does', line(dry, 12, 19).includes('only a 19% chance'));
+  eq('rain line: light rain never clashes, whatever the chance', line(dry, 1.1, 0).startsWith(' (0% chance of rain), only light rain'), true);
+  eq('rain line: no chance in the forecast, no parenthesis', line(dry, 0, null), ', a dry day, as is usual for the date.' + tail);
+  // "Light" is what the reader sees: 0.12 mm prints 0.00 in but 0.1 mm.
+  ok('rain line: 0.12 mm in inches prints 0.00 and is a dry day', line(dry, 0.12, 5, 'F').startsWith(' (5% chance of rain), a dry day'));
+  ok('rain line: 0.13 mm in inches prints 0.01 and is light', line(dry, 0.13, 5, 'F').startsWith(' (5% chance of rain), only light rain, under the 0.10 in'));
+  ok('rain line: 0.04 mm prints 0.0 mm, a dry day', line(dry, 0.04, 5).startsWith(' (5% chance of rain), a dry day'));
+  ok('rain line: 0.05 mm prints 0.1 mm, light', line(dry, 0.05, 5).startsWith(' (5% chance of rain), only light'));
+  for (const [c, a] of [[8, 'an'], [11, 'an'], [18, 'an'], [80, 'an'], [89, 'an'], [50, 'a'], [9, 'a'], [90, 'a'], [100, 'a'], [1, 'a']])
+    ok(`rain line: ${a} ${c}%`, line(dry, 0, Math.max(c, 50)).includes(` ${Math.max(c, 50) === c ? a : 'a'} ${Math.max(c, 50)}% chance`) && L.an(c) === a, L.an(c));
+  eq('rain line: the clash threshold is the measured one', L.CLASH, 50);
+}
+
 console.log(`${fail ? 'FAILED' : 'ok'}: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

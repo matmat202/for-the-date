@@ -209,6 +209,31 @@ export function rain(samples, x) {
   if (100 - pWet < RARE) return { ...out, band: 'dry-rare', words: 'a dry day, which is unusual for the date' };
   return { ...out, band: 'dry', words: 'a dry day, as is usual for the date' };
 }
+
+// The rain line after its bold amount: the chance, the verdict, the 30 years, the rank.
+// "A dry day" means under 2.5 mm, and next to "1.1 mm (92% chance of rain)" a reader takes it
+// for no rain at all. Measured 2026-12-09 (state/scratch/ftd-odds, 70 towns x 7 days, live):
+// 33 of 490 days were under 2.5 mm at a 70%+ chance, and 14 printed 0 at a 30%+ chance. So
+// rain the amount prints as more than nothing is "light rain", and when the chance and the
+// amount point opposite ways the line says which is which: Open-Meteo's chance is the share
+// of ~30 runs of an ensemble with rain in some hour, the amount is the main model's.
+export const CLASH = 50;
+// 'an 80%', 'an 11%', 'an 18%': the article goes by the spoken number.
+export const an = (n) => (n === 8 || n === 11 || n === 18 || (n >= 80 && n <= 89) ? 'an' : 'a');
+export function rainRest(r, x, chance, unit, date) {
+  const usual = r.band.endsWith('-rare') ? 'which is unusual for the date' : 'as is usual for the date';
+  const light = r.band.startsWith('dry') && amount(x, unit) !== amount(0, unit);
+  const words = light ? `only light rain, under the ${amount(WET, unit)} that makes a wet day, so a dry day, ${usual}` : r.words;
+  const c = chance == null ? null : Math.round(chance);
+  const clash = c != null && !light && (r.band.startsWith('dry') ? c >= CLASH : c < RARE);
+  const odds = c == null || clash ? '' : ` (${c}% chance of rain)`;
+  const but = !clash ? '' : r.band.startsWith('dry')
+    ? ` But the forecast also gives ${an(c)} ${c}% chance of rain: the chance comes from about 30 runs of a coarser model and the amount from the main one, and here they disagree, so do not count on the dry day.`
+    : ` But the forecast gives only a ${c}% chance of rain: the chance comes from about 30 runs of a coarser model and the amount from the main one, and here they disagree, so do not count on the rain.`;
+  const past = `Around ${dateWords(date)}, ${r.wet} of the ${r.n} past days (${Math.round(r.pWet)}%) were wet, meaning ${amount(WET, unit)} or more`;
+  const rank = r.rank == null ? '' : `; ${amount(x, unit)} is more than ${Math.round(r.rank)}% of those wet days`;
+  return `${odds}, ${words}.${but} ${past}${rank}.`;
+}
 // ---- the last 30 days' rain (ftd-rain-month) --------------------------------------------
 // One day's rain is mostly zero, so the month card ranks the TOTAL: the last n days on
 // record, against the same calendar days in each year FROM..TO. A day missing from the

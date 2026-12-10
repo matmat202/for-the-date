@@ -234,10 +234,7 @@ function drawRain(date) {
   if (r.band === 'none') { p.hidden = true; return; }
   p.hidden = false;
   const b = document.createElement('b'); b.textContent = L.amount(x, u);
-  const odds = chance == null ? '' : ` (${Math.round(chance)}% chance of rain)`;
-  const past = `Around ${L.dateWords(date)}, ${r.wet} of the ${r.n} past days (${Math.round(r.pWet)}%) were wet, meaning ${L.amount(L.WET, u)} or more`;
-  const rank = r.rank == null ? '' : `; ${L.amount(x, u)} is more than ${Math.round(r.rank)}% of those wet days`;
-  p.replaceChildren('Rain forecast: ', b, `${odds}, ${r.words}. ${past}${rank}.`);
+  p.replaceChildren('Rain forecast: ', b, L.rainRest(r, x, chance, u, date));
 }
 
 // Snow is compared as it stands too, for the same reason as rain.
