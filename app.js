@@ -351,7 +351,10 @@ function drawChart(f) {
       el('line', { class: 'grid', x1: left, x2: W - right, y1: y, y2: y });
       el('text', { x: left - 4, y: y + 4, 'text-anchor': 'end' }).textContent = `${v}°`;
     }
-    for (const y of narrow ? [1991, 2005, 2020] : [1991, 2000, 2010, 2020]) el('text', { x: X(y), y: H - 6, 'text-anchor': 'middle' }).textContent = y;
+    // The first year starts at the plot's edge, where its slot begins, rather than centred on
+    // the slot: centred, '1991' reached back past the axis and met the lowest degree label at
+    // 375px (statecheck: text:nth-child(2)/(13), both themes, every offline run 2026-12-11).
+    for (const y of narrow ? [1991, 2005, 2020] : [1991, 2000, 2010, 2020]) el('text', y === L.FROM ? { x: left, y: H - 6, 'text-anchor': 'start' } : { x: X(y), y: H - 6, 'text-anchor': 'middle' }).textContent = y;
     const slot = (W - left - right) / (L.TO - L.FROM + 1);
     for (const s of f.samples) el('circle', { class: 'd', cx: (X(s.year) + (s.off / 16) * slot).toFixed(1), cy: Y(s.v).toFixed(1), r: narrow ? 1.8 : 2.4 });
     const mean = t.pts.map((p) => ({ x: X(p.year), y: Y(p.mean) }));

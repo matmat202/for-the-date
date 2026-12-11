@@ -303,6 +303,8 @@ if (existsSync(FX + 'facts.json')) {
   const md = (x, u, w = 'high') => L.monthDay(L.month(clim, one(x), 'k').days[0], u, w);
   eq('month day: cooler, ranked of 450', md(8.5, 'C'), '1 October: a high of 9°C, cooler than usual (warmer than 30% of the 450 past highs around the date).');
   eq('month day: in °F, and the low says low', md(20.2, 'F', 'low'), '1 October: a low of 68°F, warmer than usual (warmer than 70% of the 450 past lows around the date).');
+  // 1.5 has 30 of 450 below it, 6.67%: the rank rounds to 7, and a floor would say 6 (12-11)
+  ok('month day: the rank rounds to nearest, not down', md(1.5, 'C').includes('warmer than 7% of the 450'), md(1.5, 'C'));
   eq('month day: a record needs no rank', md(31, 'C'), '1 October: a high of 31°C, warmer than any of the 450 past days.');
   const short = { time: time.filter((t) => t < '2020-01-01'), k: time.filter((t) => t < '2020-01-01').map(yr) };
   eq('month day: a shorter record counts its own days', L.monthDay(L.month(short, one(8.5), 'k').days[0], 'C', 'high'), '1 October: a high of 9°C, about usual (warmer than 31% of the 435 past highs around the date).');
@@ -540,6 +542,8 @@ if (existsSync(FX + 'palo-alto-wind.json')) {
   eq('km/h rounded', L.speed(19.6, 'C'), '20 km/h');
   eq('mph from km/h', L.speed(32.2, 'F'), '20 mph');
   eq('mph not km/h / 1.6 rounded wrong', L.speed(100, 'F'), '62 mph');
+  // 33 km/h is 20.5 mph and 10.6 km/h rounds to 11: neither unit floors (12-11)
+  eq('speed rounds to nearest in both units', [L.speed(33, 'F'), L.speed(10.6, 'C')], ['21 mph', '11 km/h']);
 }
 
 // --- how far ahead the verdict holds (ftd-trust): the table is the measurement's, leads 0..6 --
