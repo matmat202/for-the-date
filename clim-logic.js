@@ -450,6 +450,23 @@ export function degDiff(c, unit, digits = 1) {
   const r = Number(v.toFixed(digits));
   return `${r > 0 ? '+' : r < 0 ? '−' : '±'}${Math.abs(r).toFixed(digits)}°${unit}`;
 }
+// True when degDiff would print ±0.0: a gap or trend too small to state with a sign.
+// "changed by ±0.0°F a decade" reads as a glitch (Tromsø lows, 2026-12-14), so the
+// sentences below say the size in words instead.
+export function nilDiff(c, unit, digits = 1) {
+  return Number((unit === 'F' ? (c * 9) / 5 : c).toFixed(digits)) === 0;
+}
+export function trendWords(perDecade, unit) {
+  return nilDiff(perDecade, unit) ? `hardly changed (by less than 0.05°${unit} a decade)` : `changed by ${degDiff(perDecade, unit)} a decade`;
+}
+export function gapWords({ n, by, raw, x }, unit) {
+  return nilDiff(by, unit)
+    ? `Over the last ${n} days the forecast model and the record agreed here to within 0.05°${unit}, so the forecast's ${deg(raw, unit)} is used as it stands.`
+    : `Over the last ${n} days the forecast model ran ${degDiff(by, unit)} against the record here, so the forecast's ${deg(raw, unit)} is read as ${deg(x, unit)}.`;
+}
+export function fillWords(by, unit) {
+  return nilDiff(by, unit) ? 'with no gap to take off here (the two models agreed)' : `with its gap of ${degDiff(by, unit)} here taken off as for the week`;
+}
 // Fahrenheit where the reader's locale is in a country that uses it.
 export function unitFor(locale) {
   try { const r = new Intl.Locale(locale).maximize().region; return ['US', 'LR', 'MM', 'BS', 'BZ', 'KY', 'PW', 'FM', 'MH'].includes(r) ? 'F' : 'C'; }

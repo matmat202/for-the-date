@@ -166,6 +166,18 @@ eq('deg F', L.deg(20, 'F'), '68°F');
 eq('deg F rounds', L.deg(-40, 'F'), '-40°F');
 eq('a difference scales and keeps its sign', [L.degDiff(1.2, 'C'), L.degDiff(-1, 'F'), L.degDiff(0, 'C')], ['+1.2°C', '−1.8°F', '±0.0°C']);
 eq('a difference under one degree is still positive', [L.degDiff(0.5, 'C'), L.degDiff(-0.5, 'C')], ['+0.5°C', '−0.5°C']);
+// A zero rounding is said in words, never as ±0.0 (Tromsø lows, 2026-12-14). Edges: 0.05 °C
+// prints +0.1 (toFixed rounds the binary 0.05000000000000000277 up), 0.04 prints ±0.0; in °F
+// the cutoff is 0.05/1.8 = 0.0278 °C, so 0.03 °C is a +0.1°F trend and 0.02 °C is not.
+eq('nilDiff at each rounding edge', [L.nilDiff(0, 'C'), L.nilDiff(0.04, 'C'), L.nilDiff(-0.04, 'C'), L.nilDiff(0.05, 'C'), L.nilDiff(-0.06, 'C'), L.nilDiff(0.02, 'F'), L.nilDiff(0.03, 'F'), L.nilDiff(0.04, 'F')], [true, true, true, false, false, true, false, false]);
+eq('a flat trend is said in words', [L.trendWords(0.02, 'C'), L.trendWords(-0.01, 'F'), L.trendWords(0.7, 'C'), L.trendWords(-0.5, 'F')],
+  ['hardly changed (by less than 0.05°C a decade)', 'hardly changed (by less than 0.05°F a decade)', 'changed by +0.7°C a decade', 'changed by −0.9°F a decade']);
+eq('a nil model gap leaves the forecast as it stands', L.gapWords({ n: 55, by: 0.01, raw: 30.2, x: 30.19 }, 'C'),
+  "Over the last 55 days the forecast model and the record agreed here to within 0.05°C, so the forecast's 30°C is used as it stands.");
+eq('a real model gap is stated and taken off', L.gapWords({ n: 55, by: 1.1, raw: 20.6, x: 19.5 }, 'F'),
+  "Over the last 55 days the forecast model ran +2.0°F against the record here, so the forecast's 69°F is read as 67°F.");
+eq('the strip names a gap only when there is one', [L.fillWords(0, 'C'), L.fillWords(3.17, 'F')],
+  ['with no gap to take off here (the two models agreed)', 'with its gap of +5.7°F here taken off as for the week']);
 eq('unit: en-US is F', L.unitFor('en-US'), 'F');
 eq('unit: bare en is F (the US is its likely region)', L.unitFor('en'), 'F');
 eq('unit: en-GB is C', L.unitFor('en-GB'), 'C');

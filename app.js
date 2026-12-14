@@ -213,7 +213,7 @@ function drawCard() {
   $('fColdY').textContent = `coldest, ${L.dateWords(L.sampleDate(f.sum.cold, [date[1], date[2]]))} ${f.sum.cold.year}`;
   const gap = f.off.short
     ? `There were too few days on which both models had a value (${f.off.n}) to measure the gap between them here, so the forecast is used as it stands.`
-    : `Over the last ${f.off.n} days the forecast model ran ${L.degDiff(f.off.by, u)} against the record here, so the forecast's ${L.deg(f.raw, u)} is read as ${L.deg(f.x, u)}.`;
+    : L.gapWords({ n: f.off.n, by: f.off.by, raw: f.raw, x: f.x }, u);
   const lead = weekOf(d.fc).findIndex((x) => L.iso(x) === L.iso(date));
   const tr = L.trust(lead, f.v.band, state.low ? 'lo' : 'hi');
   state.shown = { at: state.at.label, date, isToday, low: state.low, unit: u, x: f.x, pct: f.pct, v: f.v, n: f.sum.n };
@@ -382,7 +382,7 @@ function drawChart(f) {
   c.lab.dataset.crowded = spot.crowded;
   $('cTitle').textContent = `${state.low ? 'Lows' : 'Highs'} around ${L.dateWords(theDate())}, 1991–2020`;
   $('trend').textContent = t.perDecade == null ? ''
-    : `Around this date, the yearly average of these ${what} changed by ${L.degDiff(t.perDecade, u)} a decade over the 30 years (a straight-line fit; one place's fortnight is noisy, so read it as a hint rather than a measurement).`;
+    : `Around this date, the yearly average of these ${what} ${L.trendWords(t.perDecade, u)} over the 30 years (a straight-line fit; one place's fortnight is noisy, so read it as a hint rather than a measurement).`;
 }
 
 // The last 30 days, each against its own date. Read from the archive (the same model as the
@@ -415,7 +415,7 @@ function drawMonth() {
   $('mFrom').textContent = L.dateWords(first); $('mTo').textContent = L.dateWords(last);
   drawMonthRain(rec);
   const fc = m.days.filter((day) => day.fc), off = d.off[state.low ? 'lo' : 'hi'];
-  const filled = fc.length ? ` The record runs about a week behind, so the last ${fc.length === 1 ? 'day' : `${fc.length} days`} (striped, from ${L.dateWords(fc[0].date)}) ${fc.length === 1 ? 'is' : 'are'} the forecast model's own reading${fc.length === 1 ? '' : 's'}, with its gap of ${L.degDiff(off.by, u)} here taken off as for the week.` : '';
+  const filled = fc.length ? ` The record runs about a week behind, so the last ${fc.length === 1 ? 'day' : `${fc.length} days`} (striped, from ${L.dateWords(fc[0].date)}) ${fc.length === 1 ? 'is' : 'are'} the forecast model's own reading${fc.length === 1 ? '' : 's'}, ${L.fillWords(off.by, u)}.` : '';
   const behind = L.iso(last) < L.iso(L.addDays(today(), -1)) ? ` The record runs a few days behind, so the strip ends on ${L.dateWords(last)}.` : '';
   $('mMore').textContent = `Each day's ${what} from the historical record, ranked among the 450 ${what}s of its own fortnight in 1991–2020, coloured as the week above. "Usual" is the middle 40%.${filled}${behind}`;
 }
