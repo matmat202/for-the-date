@@ -845,5 +845,7 @@ eq('limit words: the month', L.limitWords('month'), 'Open-Meteo, which serves th
   eq('rain line: the clash threshold is the measured one', L.CLASH, 50);
 }
 
+eq('a nil gap names the same degree the card shows (raw 10.5, by 0.04 -> 10)', L.gapWords({ n: 7, by: 0.04, raw: 10.5, x: 10.46 }, 'C'),
+  "Over the last 7 days the forecast model and the record agreed here to within 0.05°C, so the forecast's 10°C is used as it stands.");
 console.log(`${fail ? 'FAILED' : 'ok'}: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

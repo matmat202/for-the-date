@@ -461,7 +461,7 @@ export function trendWords(perDecade, unit) {
 }
 export function gapWords({ n, by, raw, x }, unit) {
   return nilDiff(by, unit)
-    ? `Over the last ${n} days the forecast model and the record agreed here to within 0.05°${unit}, so the forecast's ${deg(raw, unit)} is used as it stands.`
+    ? `Over the last ${n} days the forecast model and the record agreed here to within 0.05°${unit}, so the forecast's ${deg(x, unit)} is used as it stands.`
     : `Over the last ${n} days the forecast model ran ${degDiff(by, unit)} against the record here, so the forecast's ${deg(raw, unit)} is read as ${deg(x, unit)}.`;
 }
 export function fillWords(by, unit) {
