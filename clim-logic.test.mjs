@@ -7,6 +7,33 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const L = await import(process.env.LOGIC ? pathToFileURL(process.env.LOGIC).href : './clim-logic.js');
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 
+// --- bounded date walks --------------------------------------------------------------
+// Every date walk below advances with L.addDays -- a function under mutation -- so the
+// loop's own exit condition IS the mutant. Break addDays and the condition never goes
+// false: the suite hangs with its failures still in the buffer, bin/mutate sees only a
+// timeout, and mutwatch books a mutant this suite genuinely CAUGHT as UNSCORED -- coverage
+// nobody earned (projects/mutation-audit/NOTES.md, 2026-12-26; clim-logic was the worst
+// case in the sandbox at 10 such loops, per mutation-audit/selfdriven.py).
+// The step count is independent of the date maths, so no date mutant can defeat it, and it
+// THROWS rather than breaking: a break would silently shorten the reference arrays and
+// weaken every check built on them, while a throw exits non-zero, which is exactly a kill.
+// 20000 against a MEASURED largest real walk of 11,020 steps (1990-12-01..2021-01-31, the
+// 30-year synthetic record) -- measured with CLIM_WALK_REPORT=1, not estimated: the sibling
+// fix in whos-off shipped a cap sized by estimate and its control failed to fire because the
+// real walk was half the guess. Controls for this bound are in NOTES.md.
+const WALK_CAP = Number(process.env.CLIM_WALK_CAP || 20000);
+let WALK_MAX = 0;
+const stepping = () => {
+  let n = 0;
+  return (k, by = 1) => {
+    if (++n > WALK_CAP) throw new Error(`walk exceeded ${WALK_CAP} steps: a date primitive under test is not advancing`);
+    if (n > WALK_MAX) WALK_MAX = n;
+    return L.addDays(k, by);
+  };
+};
+if (process.env.CLIM_WALK_REPORT) process.on('exit', () => console.error('WALK_MAX', WALK_MAX));
+
+
 let pass = 0, fail = 0;
 const ok = (name, cond, extra = '') => { if (cond) pass++; else { fail++; console.log(`FAIL ${name} ${extra}`); } };
 // JSON.stringify writes NaN and +-Infinity as null, which would let a NaN pass for a deliberate
@@ -88,7 +115,7 @@ if (existsSync(FX + 'facts.json')) {
   // A synthetic archive where every day's value is its own day of the month: the window
   // for 3 March in each year is 24 Feb..10 March, so it must hold 24..28/29 and 1..10.
   const time = [], v = [];
-  for (let k = [2000, 2, 1]; k[0] === 2000 && k[1] <= 3; k = L.addDays(k, 1)) { time.push(L.iso(k)); v.push(k[2]); }
+  for (let k = [2000, 2, 1], nx_k = stepping(); k[0] === 2000 && k[1] <= 3; k = nx_k(k)) { time.push(L.iso(k)); v.push(k[2]); }
   const w = L.sameDates({ time, v }, 'v', [3, 3], { from: 2000, to: 2000 });
   eq('window is 15 days centred on the date', w.map((s) => s.v), [25, 26, 27, 28, 29, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   eq('window offsets run -7..7', [w[0].off, w.at(-1).off], [-7, 7]);
@@ -96,11 +123,11 @@ if (existsSync(FX + 'facts.json')) {
   eq('a null is skipped, not counted as zero', nul.length, 14);
   // 29 Feb in a year without one: centred on the 28th, still 15 days.
   const t2 = [], v2 = [];
-  for (let k = [2001, 2, 1]; k[1] <= 3; k = L.addDays(k, 1)) { t2.push(L.iso(k)); v2.push(k[1] * 100 + k[2]); }
+  for (let k = [2001, 2, 1], nx_k = stepping(); k[1] <= 3; k = nx_k(k)) { t2.push(L.iso(k)); v2.push(k[1] * 100 + k[2]); }
   const w2 = L.sameDates({ time: t2, v: v2 }, 'v', [2, 29], { from: 2001, to: 2001 });
   eq('29 Feb in 2001 centres on the 28th', [w2.length, w2[7].v], [15, 228]);
   const t3 = [], v3 = [];
-  for (let k = [1900, 2, 20]; k[1] <= 3; k = L.addDays(k, 1)) { t3.push(L.iso(k)); v3.push(k[1] * 100 + k[2]); }
+  for (let k = [1900, 2, 20], nx_k = stepping(); k[1] <= 3; k = nx_k(k)) { t3.push(L.iso(k)); v3.push(k[1] * 100 + k[2]); }
   eq('1900 had no 29 Feb (century rule)', L.sameDates({ time: t3, v: v3 }, 'v', [2, 29], { from: 1900, to: 1900 })[7].v, 228);
   eq('sampleDate: 29 Feb, 1900 is the 28th', L.sampleDate({ year: 1900, off: 0 }, [2, 29]), [1900, 2, 28]);
   eq('sampleDate: 29 Feb, 2001, three days on', L.sampleDate({ year: 2001, off: 3 }, [2, 29]), [2001, 3, 3]);
@@ -172,6 +199,22 @@ eq('a difference under one degree is still positive', [L.degDiff(0.5, 'C'), L.de
 eq('nilDiff at each rounding edge', [L.nilDiff(0, 'C'), L.nilDiff(0.04, 'C'), L.nilDiff(-0.04, 'C'), L.nilDiff(0.05, 'C'), L.nilDiff(-0.06, 'C'), L.nilDiff(0.02, 'F'), L.nilDiff(0.03, 'F'), L.nilDiff(0.04, 'F')], [true, true, true, false, false, true, false, false]);
 eq('a flat trend is said in words', [L.trendWords(0.02, 'C'), L.trendWords(-0.01, 'F'), L.trendWords(0.7, 'C'), L.trendWords(-0.5, 'F')],
   ['hardly changed (by less than 0.05°C a decade)', 'hardly changed (by less than 0.05°F a decade)', 'changed by +0.7°C a decade', 'changed by −0.9°F a decade']);
+// The Fahrenheit edge sits at c = 0.05 * 5/9 = 0.027777..., which is NOT a round number.
+// The F cases on the "each rounding edge" line above (0.02, 0.03, 0.04) all sit clear of
+// it, so the 9/5 factor could move a long way without any of them noticing -- the
+// format-helper boundary trap: the test picked round values, not the edge. mutwatch found
+// exactly that on 2026-12-26: `9 -> 10` on nilDiff's own line SURVIVED, and the
+// equivalence sweep called it "same" because no input of its ever landed in the band.
+// It is not equivalent. For 0.025 <= c < 0.027778 the mutant reports "not nil", and
+// trendWords then takes the other arm and prints "changed by \u00b10.0\u00b0F a decade" -- precisely
+// the glitch nilDiff was written to prevent (Tromso lows, 2026-12-14, see its comment).
+// The pair straddles the edge so the factor is pinned from BOTH sides: 9->10 makes 0.0277
+// read false, 9->8 makes 0.0278 read true. Values verified against (c*9)/5 to 6 places.
+eq('nilDiff pins the 9/5 factor at the real F edge, both sides',
+  [L.nilDiff(0.0277, 'F'), L.nilDiff(0.0278, 'F')], [true, false]);
+// And the same thing where a reader would see it, not just in the predicate.
+eq('a trend inside the F edge band is still said in words, never as \u00b10.0',
+  [L.trendWords(0.0262, 'F')], ['hardly changed (by less than 0.05\u00b0F a decade)']);
 eq('a nil model gap leaves the forecast as it stands', L.gapWords({ n: 55, by: 0.01, raw: 30.2, x: 30.19 }, 'C'),
   "Over the last 55 days the forecast model and the record agreed here to within 0.05°C, so the forecast's 30°C is used as it stands.");
 eq('a real model gap is stated and taken off', L.gapWords({ n: 55, by: 1.1, raw: 20.6, x: 19.5 }, 'F'),
@@ -269,7 +312,7 @@ if (existsSync(FX + 'facts.json')) {
 {
   const { start, end } = L.climRange();
   const time = [];
-  for (let d = L.parseIso(start); L.iso(d) <= end; d = L.addDays(d, 1)) time.push(L.iso(d));
+  for (let d = L.parseIso(start), nx_d = stepping(); L.iso(d) <= end; d = nx_d(d)) time.push(L.iso(d));
   const make = (plant) => {
     const c = { time, precipitation_sum: time.map(() => 0), temperature_2m_min: time.map(() => 10) };
     plant.forEach(([y, pr, lo]) => { const i = time.indexOf(`${y}-01-15`); c.precipitation_sum[i] = pr; c.temperature_2m_min[i] = lo; });
@@ -304,7 +347,7 @@ if (existsSync(FX + 'facts.json')) {
 
   const { start, end } = L.climRange();
   const time = [];
-  for (let d = L.parseIso(start); L.iso(d) <= end; d = L.addDays(d, 1)) time.push(L.iso(d));
+  for (let d = L.parseIso(start), nx_d = stepping(); L.iso(d) <= end; d = nx_d(d)) time.push(L.iso(d));
   const yr = (t) => +t.slice(0, 4) - 1991;
   // Every date of year y reads y - 1991, so the 450 days around 1 Oct hold 15 of each 0..29:
   // 8.5 has 135 below it, the 30th percentile exactly.
@@ -418,7 +461,7 @@ if (existsSync(FX + 'facts.json')) {
   // 30 years where every day is 10; the recent record ends in two nulls (the archive's lag)
   // and has one inside. 10 ties at the 50th percentile, so it is neither above nor warm.
   const time = [], v = [];
-  for (let k = [1990, 12, 20]; k[0] < 2021 || (k[0] === 2021 && k[1] === 1 && k[2] <= 10); k = L.addDays(k, 1)) { time.push(L.iso(k)); v.push(10); }
+  for (let k = [1990, 12, 20], nx_k = stepping(); k[0] < 2021 || (k[0] === 2021 && k[1] === 1 && k[2] <= 10); k = nx_k(k)) { time.push(L.iso(k)); v.push(10); }
   const clim = { time, v };
   const rt = [], rv = [];
   for (let i = 0, k = [2026, 9, 1]; i < 40; i++, k = L.addDays(k, 1)) { rt.push(L.iso(k)); rv.push(i < 38 ? 5 + i % 12 : null); }
@@ -465,7 +508,7 @@ if (existsSync(FX + 'facts.json')) {
     [fe.o, fe.fromFc.o], [[7, 102, 103, 104, 105, 106, 107, 108], [false, true, true, true, true, true, true, true]]);
   // Through month() and monthRain(): every 10 over 30 years, so 104.5 is a record-warm day.
   const ct = [], cv = [];
-  for (let k = [1990, 12, 20]; k[0] < 2021 || (k[0] === 2021 && k[1] === 1 && k[2] <= 10); k = L.addDays(k, 1)) { ct.push(L.iso(k)); cv.push(10); }
+  for (let k = [1990, 12, 20], nx_k = stepping(); k[0] < 2021 || (k[0] === 2021 && k[1] === 1 && k[2] <= 10); k = nx_k(k)) { ct.push(L.iso(k)); cv.push(10); }
   const clim = { time: ct, h: cv, r: cv };
   const m = L.month(clim, f, 'h');
   eq('fill: the strip runs to the last forecast day, its days flagged', [L.iso(m.days.at(-1).date), m.days.map((d) => d.fc)], ['2026-11-08', [false, false, false, false, false, true, true, true]]);
@@ -485,7 +528,7 @@ if (existsSync(FX + 'facts.json')) {
 {
   // Every past day brings 1 mm, except year Y's days, which bring Y - 1990 (so 1 to 30 mm a
   // day): the 30 yearly totals are then distinct and ranked by year.
-  const mk = (f) => { const time = [], v = []; for (let k = [1990, 12, 1]; L.iso(k) <= '2021-01-31'; k = L.addDays(k, 1)) { time.push(L.iso(k)); v.push(f(k)); } return { time, v }; };
+  const mk = (f) => { const time = [], v = []; for (let k = [1990, 12, 1], nx_k = stepping(); L.iso(k) <= '2021-01-31'; k = nx_k(k)) { time.push(L.iso(k)); v.push(f(k)); } return { time, v }; };
   const clim = mk((k) => k[0] - 1990);
   const rec = (start, vals) => { const time = []; for (let i = 0, k = start; i < vals.length; i++, k = L.addDays(k, 1)) time.push(L.iso(k)); return { time, v: vals }; };
   const thirty = (x) => Array(30).fill(x);
@@ -586,7 +629,7 @@ if (existsSync(FX + 'hold.json')) {
   // A past where every day of year Y reads Y - 1991 (0..29): each date's 450 days are 15 of
   // each value, so x = 20.5 sits at exactly the 70th percentile and 8.5 at exactly the 30th.
   const clim = { time: [], v: [] };
-  for (let t = L.parseIso(L.climRange().start); L.iso(t) <= L.climRange().end; t = L.addDays(t, 1)) { clim.time.push(L.iso(t)); clim.v.push(Math.min(29, Math.max(0, t[0] - 1991))); }
+  for (let t = L.parseIso(L.climRange().start), nx_t = stepping(); L.iso(t) <= L.climRange().end; t = nx_t(t)) { clim.time.push(L.iso(t)); clim.v.push(Math.min(29, Math.max(0, t[0] - 1991))); }
   const past = (vals) => {
     const p = { time: [], v: [] };
     let t = [2020, 12, 30];
@@ -600,7 +643,7 @@ if (existsSync(FX + 'hold.json')) {
   eq('recent: days outside 2021-25 left out; 70th and 30th count; a null is a day without a value', [r.days, r.n, r.warm, r.cool], [7, 6, 3, 1]);
   eq('recent: a week is not enough to speak for five years', [r.enough, L.recentWords(r, false)], [false, null]);
   const all = [];
-  for (let t = [2021, 1, 1]; t[0] <= 2025; t = L.addDays(t, 1)) all.push(t[1] === 2 && t[2] === 29 ? 31 : 30);
+  for (let t = [2021, 1, 1], nx_t = stepping(); t[0] <= 2025; t = nx_t(t)) all.push(t[1] === 2 && t[2] === 29 ? 31 : 30);
   const full = L.recentYears(clim, { time: [], v: [] }, 'v');
   eq('recent: nothing on record says nothing', [full.n, full.enough, L.recentWords(full, false)], [0, false, null]);
   const five = L.recentYears(clim, past([null, null, ...all]), 'v');
